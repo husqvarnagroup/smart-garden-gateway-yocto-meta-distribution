@@ -1,0 +1,50 @@
+From 6f4ac70e78b4f780fc553f9421546209d5b38045 Mon Sep 17 00:00:00 2001
+From: Ezra Buehler <ezra.buehler@husqvarnagroup.com>
+Date: Wed, 5 Feb 2025 10:26:04 +0100
+Subject: [PATCH] wifi: rtl8xxxu: Make sure TX rate is reported in AP mode
+
+Without this change, e.g., "iw station dump" will show "tx bitrate:
+(unknown)" when in AP mode.
+
+Note that, as in station mode, the reported rate is the highest rate the
+station supports. Gen1 devices do not report the rate actually used, and
+all stations share the same report.
+
+Signed-off-by: Ezra Buehler <ezra.buehler@husqvarnagroup.com>
+Upstream-Status: Pending
+Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/net/wireless/realtek/rtl8xxxu/core.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/drivers/net/wireless/realtek/rtl8xxxu/core.c b/drivers/net/wireless/realtek/rtl8xxxu/core.c
+index eed6fe825d50..5bfbf490e884 100644
+--- a/drivers/net/wireless/realtek/rtl8xxxu/core.c
++++ b/drivers/net/wireless/realtek/rtl8xxxu/core.c
+@@ -7766,6 +7766,12 @@ static int rtl8xxxu_sta_add(struct ieee80211_hw *hw,
+ 	mutex_lock(&priv->sta_mutex);
+ 	ewma_rssi_init(&sta_info->avg_rssi);
+ 	if (vif->type == NL80211_IFTYPE_AP) {
++		struct rtl8xxxu_ra_report *rarpt = &priv->ra_report;
++		u32 ramask;
++		int sgi;
++		u8 highest_rate;
++		u8 bw;
++
+ 		sta_info->rssi_level = RTL8XXXU_RATR_STA_INIT;
+ 		sta_info->macid = rtl8xxxu_acquire_macid(priv);
+ 		if (sta_info->macid >= RTL8XXXU_MAX_MAC_ID_NUM) {
+@@ -7774,6 +7780,10 @@ static int rtl8xxxu_sta_add(struct ieee80211_hw *hw,
+ 		}
+ 
+ 		rtl8xxxu_refresh_rate_mask(priv, 0, sta, true);
++
++		rtl8xxxu_calc_rate_params(sta, &ramask, &sgi, &highest_rate, &bw);
++		rtl8xxxu_update_ra_report(rarpt, highest_rate, sgi, bw);
++
+ 		priv->fops->report_connect(priv, sta_info->macid, H2C_MACID_ROLE_STA, true);
+ 	} else {
+ 		switch (rtlvif->port_num) {
+-- 
+2.43.0
+

@@ -1,0 +1,70 @@
+From 7c95f23631c9cc2db33c610a0bd69e08dfaaaf12 Mon Sep 17 00:00:00 2001
+From: Ezra Buehler <ezra.buehler@husqvarnagroup.com>
+Date: Thu, 20 Feb 2025 10:33:28 +0100
+Subject: [PATCH] wifi: rtl8xxxu: Add rtl8xxxu_calc_rate_params()
+
+Move code to a separate helper function so we can use it in
+rtl8xxxu_sta_add() as well.
+
+Signed-off-by: Ezra Buehler <ezra.buehler@husqvarnagroup.com>
+Upstream-Status: Pending
+---
+ drivers/net/wireless/realtek/rtl8xxxu/core.c | 35 ++++++++++++--------
+ 1 file changed, 21 insertions(+), 14 deletions(-)
+
+diff --git a/drivers/net/wireless/realtek/rtl8xxxu/core.c b/drivers/net/wireless/realtek/rtl8xxxu/core.c
+index 4031e28e3452..eed6fe825d50 100644
+--- a/drivers/net/wireless/realtek/rtl8xxxu/core.c
++++ b/drivers/net/wireless/realtek/rtl8xxxu/core.c
+@@ -5107,6 +5107,25 @@ static void rtl8xxxu_update_tx_power(struct rtl8xxxu_priv *priv, int dbm)
+ 	priv->fops->set_tx_power(priv, channel, ht40);
+ }
+ 
++static void
++rtl8xxxu_calc_rate_params(const struct ieee80211_sta *sta, u32 *ramask,
++			  int *sgi, u8 *highest_rate, u8 *bw)
++{
++	/* TODO: Set bits 28-31 for rate adaptive id */
++	*ramask = (sta->deflink.supp_rates[0] & 0xfff) |
++		sta->deflink.ht_cap.mcs.rx_mask[0] << 12 |
++		sta->deflink.ht_cap.mcs.rx_mask[1] << 20;
++	*sgi = !!(sta->deflink.ht_cap.cap &
++		  (IEEE80211_HT_CAP_SGI_40 | IEEE80211_HT_CAP_SGI_20));
++
++	*highest_rate = fls(*ramask) - 1;
++	if (rtl8xxxu_ht40_2g &&
++	    (sta->deflink.ht_cap.cap & IEEE80211_HT_CAP_SUP_WIDTH_20_40))
++		*bw = RATE_INFO_BW_40;
++	else
++		*bw = RATE_INFO_BW_20;
++}
++
+ static void
+ rtl8xxxu_bss_info_changed(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+ 			  struct ieee80211_bss_conf *bss_conf, u64 changed)
+@@ -5148,20 +5167,8 @@ rtl8xxxu_bss_info_changed(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+ 			if (sta->deflink.vht_cap.vht_supported)
+ 				dev_info(dev, "%s: VHT supported\n", __func__);
+ 
+-			/* TODO: Set bits 28-31 for rate adaptive id */
+-			ramask = (sta->deflink.supp_rates[0] & 0xfff) |
+-				sta->deflink.ht_cap.mcs.rx_mask[0] << 12 |
+-				sta->deflink.ht_cap.mcs.rx_mask[1] << 20;
+-			if (sta->deflink.ht_cap.cap &
+-			    (IEEE80211_HT_CAP_SGI_40 | IEEE80211_HT_CAP_SGI_20))
+-				sgi = 1;
+-
+-			highest_rate = fls(ramask) - 1;
+-			if (rtl8xxxu_ht40_2g &&
+-			    (sta->deflink.ht_cap.cap & IEEE80211_HT_CAP_SUP_WIDTH_20_40))
+-				bw = RATE_INFO_BW_40;
+-			else
+-				bw = RATE_INFO_BW_20;
++			rtl8xxxu_calc_rate_params(sta, &ramask, &sgi,
++						  &highest_rate, &bw);
+ 
+ 			sta_info = (struct rtl8xxxu_sta_info *)sta->drv_priv;
+ 			sta_info->rssi_level = RTL8XXXU_RATR_STA_INIT;
+-- 
+2.43.0
+
