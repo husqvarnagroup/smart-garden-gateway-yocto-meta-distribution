@@ -1,0 +1,123 @@
+From 7f80bc04b6f9384d70344b09e8babcea03ec2c08 Mon Sep 17 00:00:00 2001
+From: Ezra Buehler <ezra.buehler@husqvarnagroup.com>
+Date: Fri, 2 Oct 2026 21:37:32 +0200
+Subject: [PATCH] wifi: rtl8xxxu: Fix low gen1 TX throughput in AP mode
+
+The gen1 firmware needs a rate adaptive ID, both in bits 28-31 of the
+rate mask passed with H2C_SET_RATE_MASK and in the TX descriptor of the
+data frames, to do rate adaptation for a station. The driver always used
+ID 0. In AP mode this left the stations (macid >= 2) at a TX throughput
+of about 0.7 Mbit/s on an RTL8188CU, compared to about 15 Mbit/s with
+the ID set.
+
+Pick the same ID as rtlwifi does for the RTL8192CU. Use 0 if the station
+supports HT rates, 4 if it supports OFDM rates and 6 if it only supports
+CCK rates. Broadcast and multicast data frames get ID 7. In station mode
+this changes the ID for non-HT networks.
+
+Upstream-Status: Pending
+Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/net/wireless/realtek/rtl8xxxu/core.c  | 31 +++++++++++++++++--
+ .../net/wireless/realtek/rtl8xxxu/rtl8xxxu.h  | 10 ++++++
+ 2 files changed, 39 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/net/wireless/realtek/rtl8xxxu/core.c b/drivers/net/wireless/realtek/rtl8xxxu/core.c
+index e5c2fa2b5f4d..fbb571f4db40 100644
+--- a/drivers/net/wireless/realtek/rtl8xxxu/core.c
++++ b/drivers/net/wireless/realtek/rtl8xxxu/core.c
+@@ -4704,9 +4704,25 @@ void rtl8xxxu_update_rate_mask(struct rtl8xxxu_priv *priv,
+ 			       u8 macid)
+ {
+ 	struct h2c_cmd h2c;
++	u8 rate_id;
+ 
+ 	memset(&h2c, 0, sizeof(struct h2c_cmd));
+ 
++	/*
++	 * The gen1 firmware takes the rate adaptive ID in bits 28-31. The
++	 * same ID goes into the TX descriptor. Pick it from the rates in the
++	 * mask, which gives the same ID as rtlwifi picks from the wireless
++	 * mode. The rateid argument is only valid for gen2.
++	 */
++	if (ramask & 0x000ff000)
++		rate_id = RATR_INX_WIRELESS_NGB;
++	else if (ramask & 0x00000ff0)
++		rate_id = RATR_INX_WIRELESS_GB;
++	else
++		rate_id = RATR_INX_WIRELESS_B;
++	priv->rate_id[macid] = rate_id;
++	ramask = (ramask & 0x0fffffff) | rate_id << 28;
++
+ 	h2c.ramask.cmd = H2C_SET_RATE_MASK;
+ 	h2c.ramask.mask_lo = cpu_to_le16(ramask & 0xffff);
+ 	h2c.ramask.mask_hi = cpu_to_le16(ramask >> 16);
+@@ -5117,7 +5133,6 @@ static void
+ rtl8xxxu_calc_rate_params(const struct ieee80211_sta *sta, u32 *ramask,
+ 			  int *sgi, u8 *highest_rate, u8 *bw)
+ {
+-	/* TODO: Set bits 28-31 for rate adaptive id */
+ 	*ramask = (sta->deflink.supp_rates[0] & 0xfff) |
+ 		sta->deflink.ht_cap.mcs.rx_mask[0] << 12 |
+ 		sta->deflink.ht_cap.mcs.rx_mask[1] << 20;
+@@ -5475,6 +5490,7 @@ rtl8xxxu_fill_txdesc_v1(struct ieee80211_hw *hw, struct ieee80211_hdr *hdr,
+ 	u8 tid = qc[0] & IEEE80211_QOS_CTL_TID_MASK;
+ 	u32 rate = 0;
+ 	u16 seq_number;
++	u8 rate_id;
+ 
+ 	if (rtl8xxxu_debug & RTL8XXXU_DEBUG_TX)
+ 		dev_info(dev, "%s: TX rate: %d, pkt size %u\n",
+@@ -5486,9 +5502,20 @@ rtl8xxxu_fill_txdesc_v1(struct ieee80211_hw *hw, struct ieee80211_hdr *hdr,
+ 
+ 	tx_desc->txdw5 = cpu_to_le32(rate);
+ 
+-	if (ieee80211_is_data(hdr->frame_control))
++	if (ieee80211_is_data(hdr->frame_control)) {
+ 		tx_desc->txdw5 |= cpu_to_le32(0x0001ff00);
+ 
++		/*
++		 * Broadcast and multicast frames have no station. The macid
++		 * may hold the CAM index of the group key instead.
++		 */
++		if (is_multicast_ether_addr(hdr->addr1))
++			rate_id = RATR_INX_WIRELESS_MC;
++		else
++			rate_id = priv->rate_id[macid];
++		tx_desc->txdw1 |= cpu_to_le32(rate_id << DESC_RATE_ID_SHIFT);
++	}
++
+ 	tx_desc->txdw3 = cpu_to_le32((u32)seq_number << TXDESC32_SEQ_SHIFT);
+ 
+ 	if (ampdu_enable && test_bit(tid, priv->tid_tx_operational))
+diff --git a/drivers/net/wireless/realtek/rtl8xxxu/rtl8xxxu.h b/drivers/net/wireless/realtek/rtl8xxxu/rtl8xxxu.h
+index 7c7243ac3449..af8b501df7f5 100644
+--- a/drivers/net/wireless/realtek/rtl8xxxu/rtl8xxxu.h
++++ b/drivers/net/wireless/realtek/rtl8xxxu/rtl8xxxu.h
+@@ -1673,6 +1673,14 @@ enum wireless_mode {
+ 	WIRELESS_MODE_MAX = 0x7F,
+ };
+ 
++/* Gen1 rate adaptive IDs, from rtlwifi/wifi.h */
++enum ratr_index {
++	RATR_INX_WIRELESS_NGB = 0,
++	RATR_INX_WIRELESS_GB = 4,
++	RATR_INX_WIRELESS_B = 6,
++	RATR_INX_WIRELESS_MC = 7,
++};
++
+ /* from rtlwifi/wifi.h */
+ enum ratr_table_mode_new {
+ 	RATEID_IDX_BGN_40M_2SS = 0,
+@@ -1931,6 +1939,8 @@ struct rtl8xxxu_priv {
+ 	struct led_classdev led_cdev;
+ 	DECLARE_BITMAP(mac_id_map, RTL8XXXU_MAX_MAC_ID_NUM);
+ 	DECLARE_BITMAP(cam_map, RTL8XXXU_MAX_SEC_CAM_NUM);
++	/* Rate adaptive ID per macid, gen1 only */
++	u8 rate_id[RTL8XXXU_MAX_MAC_ID_NUM];
+ 	/* AIFSN from conf_tx, REG_EDCA_*_PARAM hold the AIFS in us */
+ 	u8 aifsn[IEEE80211_NUM_ACS];
+ };
+-- 
+2.43.0
+
