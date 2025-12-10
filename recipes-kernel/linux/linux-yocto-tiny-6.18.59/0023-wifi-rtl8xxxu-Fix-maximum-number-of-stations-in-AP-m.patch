@@ -1,0 +1,35 @@
+From 8095b5b95deeb876fc557a84aadc78b87190dcb8 Mon Sep 17 00:00:00 2001
+From: Ezra Buehler <ezra.buehler@husqvarnagroup.com>
+Date: Fri, 27 Nov 2026 09:47:07 +0100
+Subject: [PATCH] wifi: rtl8xxxu: Fix maximum number of stations in AP mode
+
+Since macid 1 is reserved as well, the last station allowed in AP mode
+would get macid max_macid_num, which the firmware does not support. On
+gen1 devices, macid 32 would set the short GI bit of the
+H2C_SET_RATE_MASK argument and end up as macid 0 in the TX descriptor.
+
+Fixes: 5ce0d7e8aee0 ("wifi: rtl8xxxu: add macids for STA mode")
+Upstream-Status: Pending
+Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/net/wireless/realtek/rtl8xxxu/core.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/net/wireless/realtek/rtl8xxxu/core.c b/drivers/net/wireless/realtek/rtl8xxxu/core.c
+index fbb571f4db40..b590e9e35bfc 100644
+--- a/drivers/net/wireless/realtek/rtl8xxxu/core.c
++++ b/drivers/net/wireless/realtek/rtl8xxxu/core.c
+@@ -8169,8 +8169,9 @@ static int rtl8xxxu_probe(struct usb_interface *interface,
+ 
+ 	hw->wiphy->max_scan_ssids = 1;
+ 	hw->wiphy->max_scan_ie_len = IEEE80211_MAX_DATA_LEN;
++	/* Macids 0 and 1 are reserved. */
+ 	if (priv->fops->max_macid_num)
+-		hw->wiphy->max_ap_assoc_sta = priv->fops->max_macid_num - 1;
++		hw->wiphy->max_ap_assoc_sta = priv->fops->max_macid_num - 2;
+ 	hw->wiphy->interface_modes = BIT(NL80211_IFTYPE_STATION);
+ 	if (priv->fops->supports_ap)
+ 		hw->wiphy->interface_modes |= BIT(NL80211_IFTYPE_AP);
+-- 
+2.43.0
+

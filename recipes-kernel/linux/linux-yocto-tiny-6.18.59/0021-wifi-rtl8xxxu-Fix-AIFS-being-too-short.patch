@@ -1,0 +1,137 @@
+From e2288b75f44c99d40bb2b0765fbca99415a470f8 Mon Sep 17 00:00:00 2001
+From: Ezra Buehler <ezra.buehler@husqvarnagroup.com>
+Date: Fri, 2 Oct 2026 21:37:01 +0200
+Subject: [PATCH] wifi: rtl8xxxu: Fix AIFS being too short
+
+rtl8xxxu_conf_tx() wrote the AIFSN from mac80211 to REG_EDCA_*_PARAM as
+is, but the registers take the AIFS in microseconds. rtl8xxxu_set_aifs()
+would only convert it when the slot time changed. In AP mode that does
+not happen once hostapd has configured the queues, so the best effort
+queue ended up with 3 us instead of 37 us. The voice and video queues,
+which hostapd configures with an AIFSN of 1, were never converted, as
+rtl8xxxu_set_aifs() would skip values below 2.
+
+Convert the value in rtl8xxxu_conf_tx() with the slot time of the BSS
+and the SIFS, and keep the AIFSN so that rtl8xxxu_set_aifs() can
+recalculate it when the slot time changes instead of guessing it from
+the register.
+
+Fixes: 5574d3290449 ("wifi: rtl8xxxu: Fix AIFS written to REG_EDCA_*_PARAM")
+Upstream-Status: Pending
+Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/net/wireless/realtek/rtl8xxxu/core.c  | 61 ++++++++++++-------
+ .../net/wireless/realtek/rtl8xxxu/rtl8xxxu.h  |  2 +
+ 2 files changed, 40 insertions(+), 23 deletions(-)
+
+diff --git a/drivers/net/wireless/realtek/rtl8xxxu/core.c b/drivers/net/wireless/realtek/rtl8xxxu/core.c
+index 5bfbf490e884..e5c2fa2b5f4d 100644
+--- a/drivers/net/wireless/realtek/rtl8xxxu/core.c
++++ b/drivers/net/wireless/realtek/rtl8xxxu/core.c
+@@ -4958,17 +4958,9 @@ rtl8xxxu_wireless_mode(struct ieee80211_hw *hw, struct ieee80211_sta *sta)
+ 	return network_type;
+ }
+ 
+-static void rtl8xxxu_set_aifs(struct rtl8xxxu_priv *priv, u8 slot_time)
++static u8 rtl8xxxu_get_sifs(struct rtl8xxxu_priv *priv)
+ {
+-	u32 reg_edca_param[IEEE80211_NUM_ACS] = {
+-		[IEEE80211_AC_VO] = REG_EDCA_VO_PARAM,
+-		[IEEE80211_AC_VI] = REG_EDCA_VI_PARAM,
+-		[IEEE80211_AC_BE] = REG_EDCA_BE_PARAM,
+-		[IEEE80211_AC_BK] = REG_EDCA_BK_PARAM,
+-	};
+-	u32 val32;
+ 	u16 wireless_mode = 0;
+-	u8 aifs, aifsn, sifs;
+ 	int i;
+ 
+ 	for (i = 0; i < ARRAY_SIZE(priv->vifs); i++) {
+@@ -4989,24 +4981,38 @@ static void rtl8xxxu_set_aifs(struct rtl8xxxu_priv *priv, u8 slot_time)
+ 
+ 	if (priv->hw->conf.chandef.chan->band == NL80211_BAND_5GHZ ||
+ 	    (wireless_mode & WIRELESS_MODE_N_24G))
+-		sifs = 16;
+-	else
+-		sifs = 10;
++		return 16;
+ 
+-	for (i = 0; i < IEEE80211_NUM_ACS; i++) {
+-		val32 = rtl8xxxu_read32(priv, reg_edca_param[i]);
++	return 10;
++}
+ 
+-		/* It was set in conf_tx. */
+-		aifsn = val32 & 0xff;
++static u8 rtl8xxxu_calc_aifs(u8 aifsn, u8 slot_time, u8 sifs)
++{
++	return min(aifsn * slot_time + sifs, 0xff);
++}
+ 
+-		/* aifsn not set yet or already fixed */
+-		if (aifsn < 2 || aifsn > 15)
+-			continue;
++static void rtl8xxxu_set_aifs(struct rtl8xxxu_priv *priv, u8 slot_time)
++{
++	u32 reg_edca_param[IEEE80211_NUM_ACS] = {
++		[IEEE80211_AC_VO] = REG_EDCA_VO_PARAM,
++		[IEEE80211_AC_VI] = REG_EDCA_VI_PARAM,
++		[IEEE80211_AC_BE] = REG_EDCA_BE_PARAM,
++		[IEEE80211_AC_BK] = REG_EDCA_BK_PARAM,
++	};
++	u32 val32;
++	u8 sifs;
++	int i;
++
++	sifs = rtl8xxxu_get_sifs(priv);
+ 
+-		aifs = aifsn * slot_time + sifs;
++	for (i = 0; i < IEEE80211_NUM_ACS; i++) {
++		/* Not set by conf_tx yet */
++		if (!priv->aifsn[i])
++			continue;
+ 
++		val32 = rtl8xxxu_read32(priv, reg_edca_param[i]);
+ 		val32 &= ~0xff;
+-		val32 |= aifs;
++		val32 |= rtl8xxxu_calc_aifs(priv->aifsn[i], slot_time, sifs);
+ 		rtl8xxxu_write32(priv, reg_edca_param[i], val32);
+ 	}
+ }
+@@ -7069,9 +7075,18 @@ static int rtl8xxxu_conf_tx(struct ieee80211_hw *hw,
+ 	struct rtl8xxxu_priv *priv = hw->priv;
+ 	struct device *dev = &priv->udev->dev;
+ 	u32 val32;
+-	u8 aifs, acm_ctrl, acm_bit;
++	u8 aifs, acm_ctrl, acm_bit, slot_time;
++
++	/*
++	 * The registers take the AIFS in us. Keep the AIFSN so that
++	 * rtl8xxxu_set_aifs() can recalculate it when the slot time changes.
++	 */
++	if (queue < IEEE80211_NUM_ACS)
++		priv->aifsn[queue] = param->aifs;
+ 
+-	aifs = param->aifs;
++	slot_time = vif->bss_conf.use_short_slot ? 9 : 20;
++	aifs = rtl8xxxu_calc_aifs(param->aifs, slot_time,
++				  rtl8xxxu_get_sifs(priv));
+ 
+ 	val32 = aifs |
+ 		fls(param->cw_min) << EDCA_PARAM_ECW_MIN_SHIFT |
+diff --git a/drivers/net/wireless/realtek/rtl8xxxu/rtl8xxxu.h b/drivers/net/wireless/realtek/rtl8xxxu/rtl8xxxu.h
+index 283db512c695..7c7243ac3449 100644
+--- a/drivers/net/wireless/realtek/rtl8xxxu/rtl8xxxu.h
++++ b/drivers/net/wireless/realtek/rtl8xxxu/rtl8xxxu.h
+@@ -1931,6 +1931,8 @@ struct rtl8xxxu_priv {
+ 	struct led_classdev led_cdev;
+ 	DECLARE_BITMAP(mac_id_map, RTL8XXXU_MAX_MAC_ID_NUM);
+ 	DECLARE_BITMAP(cam_map, RTL8XXXU_MAX_SEC_CAM_NUM);
++	/* AIFSN from conf_tx, REG_EDCA_*_PARAM hold the AIFS in us */
++	u8 aifsn[IEEE80211_NUM_ACS];
+ };
+ 
+ DECLARE_EWMA(rssi, 10, 16);
+-- 
+2.43.0
+
