@@ -1,6 +1,6 @@
 FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
 
-PR:append = ".4"
+PR:append = ".0"
 
 SRC_URI:append = " \
     file://hostapd-genconf.sh \
