@@ -1,6 +1,6 @@
 FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
 
-PR:append = ".5"
+PR:append = ".0"
 
 SRC_URI += " \
     file://0001-add-libgpiod-jtag-driver.patch \
@@ -82,6 +82,6 @@ DEPENDS:append = " libgpiod "
 RDEPENDS:${PN}:append  = " libgpiod "
 
 do_install:append () {
-    install -m 0644 ${WORKDIR}/gardena_radio.cfg ${D}${datadir}/openocd/scripts/board/
-    install -m 0644 ${WORKDIR}/gardena_nrf52.cfg ${D}${datadir}/openocd/scripts/board/
+    install -m 0644 ${UNPACKDIR}/gardena_radio.cfg ${D}${datadir}/openocd/scripts/board/
+    install -m 0644 ${UNPACKDIR}/gardena_nrf52.cfg ${D}${datadir}/openocd/scripts/board/
 }

@@ -4,11 +4,11 @@ SRC_URI += " \
     file://zram-run-log-journal.service \
     "
 
-PR:append = ".2"
+PR:append = ".0"
 
 do_install:append () {
     install -d ${D}${systemd_unitdir}/system
-    install -m 0644 ${WORKDIR}/zram-run-log-journal.service ${D}${systemd_unitdir}/system/zram-run-log-journal.service
+    install -m 0644 ${UNPACKDIR}/zram-run-log-journal.service ${D}${systemd_unitdir}/system/zram-run-log-journal.service
 }
 
 FILES:${PN} += " \

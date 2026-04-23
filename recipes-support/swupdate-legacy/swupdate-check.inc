@@ -3,7 +3,7 @@ MAINTAINER = "Gardena GmbH"
 LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
 
-INC_PR = "r6"
+INC_PR = "r7"
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/swupdate-check:"
 
@@ -26,13 +26,13 @@ RDEPENDS:${PN} = " \
 
 do_install() {
     install -d ${D}${bindir}
-    install -m 0755 ${WORKDIR}/swupdate-check.sh ${D}${bindir}/swupdate-check
+    install -m 0755 ${UNPACKDIR}/swupdate-check.sh ${D}${bindir}/swupdate-check
     sed -i 's#@DISTRO_UPDATE_URL@#${DISTRO_UPDATE_URL}#g' ${D}${bindir}/swupdate-check
     sed -i 's#@DISTRO_VERSION_ID@#${DISTRO_VERSION_ID}#g' ${D}${bindir}/swupdate-check
 
     install -d ${D}${systemd_unitdir}/system
-    install -m 644 ${WORKDIR}/swupdate-check.service ${D}${systemd_unitdir}/system
-    install -m 644 ${WORKDIR}/swupdate-check.timer ${D}${systemd_unitdir}/system
+    install -m 644 ${UNPACKDIR}/swupdate-check.service ${D}${systemd_unitdir}/system
+    install -m 644 ${UNPACKDIR}/swupdate-check.timer ${D}${systemd_unitdir}/system
 }
 
 inherit systemd
