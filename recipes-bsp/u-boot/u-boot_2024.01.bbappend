@@ -1,6 +1,6 @@
 FILESEXTRAPATHS:prepend := "${THISDIR}/files/${MACHINE_ARCH}:${THISDIR}/${PN}:"
 
-PR:append = ".1"
+PR:append = ".0"
 
 UBOOT_LOCALVERSION = "-gardena-1"
 PV:append = "${UBOOT_LOCALVERSION}"
