@@ -27,6 +27,7 @@ IMAGE_INSTALL:append = " \
     squashfs-tools \
     systemd-conf \
     systemd-extra-utils \
+    systemd-networkd \
     sysupgrade \
     tzdata \
     tzdata-africa \
