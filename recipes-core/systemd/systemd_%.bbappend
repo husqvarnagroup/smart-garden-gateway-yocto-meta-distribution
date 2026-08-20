@@ -8,6 +8,7 @@ SRC_URI += "\
     file://systemd-disable-colors.sh \
     file://systemd-disable-pager.sh \
     file://systemd-networkd-wait-online.service \
+    file://59-skip-ubi-blkid.rules \
     file://99-default.link \
     file://99-husqvarna-default.conf \
 "
@@ -19,7 +20,7 @@ FILES:${PN} += "\
     ${systemd_unitdir}/system/systemd-random-seed.service.d \
 "
 
-PR:append = ".3"
+PR:append = ".4"
 
 do_install:append() {
     # Disable colorized output of system tools (systemctl, etc.)
@@ -56,6 +57,11 @@ do_install:append() {
     # Override to prevent network interfaces from being renamed
     install -d ${D}${sysconfdir}/systemd/network
     install -m 0644 ${WORKDIR}/99-default.link ${D}${sysconfdir}/systemd/network
+
+    # Skip mtd_probe. It would only set MTD_FTL=smartmedia, to load sm_ftl for
+    # SmartMedia flash, which we don't have.
+    rm ${D}${nonarch_libdir}/udev/rules.d/75-probe_mtd.rules
+    rm ${D}${nonarch_libdir}/udev/mtd_probe
 }
 
 PACKAGECONFIG:remove = " \
