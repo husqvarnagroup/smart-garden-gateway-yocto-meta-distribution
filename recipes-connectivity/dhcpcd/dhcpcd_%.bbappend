@@ -1,6 +1,10 @@
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
-PR:append = ".8"
+PR:append = ".0"
+
+# With udev enabled, dhcpcd 10.3.x may miss wlan0 if it appears after startup.
+# This is most likely an upstream regression.
+PACKAGECONFIG:remove = "udev"
 
 SRC_URI += " \
     file://40-swupdate-check.sh \
