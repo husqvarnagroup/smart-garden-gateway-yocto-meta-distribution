@@ -1,0 +1,2 @@
+# Skip blkid on the UBI volumes. We use neither ID_FS_* nor /dev/disk/by-uuid.
+SUBSYSTEM=="ubi", ENV{UDEV_DISABLE_PERSISTENT_STORAGE_RULES_FLAG}="1"
