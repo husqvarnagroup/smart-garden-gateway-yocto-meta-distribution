@@ -1,8 +1,9 @@
 FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
 
-PR:append = ".2"
+PR:append = ".3"
 
 SRC_URI += " \
+            file://0001-progress_ipc-Retry-connecting-once-per-second.patch \
             file://2018-10-11-smart_gateway_mt7688-sw-update.cert.pem \
             file://disable_ubi_attach.cfg \
             file://disable_webserver.cfg \
