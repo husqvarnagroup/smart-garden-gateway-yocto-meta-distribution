@@ -48,12 +48,7 @@ IMAGE_INSTALL:append = " \
     zram-init \
 "
 
-IMAGE_INSTALL:append:at91sam9x5 = " \
-    openocd \
-"
-
 IMAGE_INSTALL:append:mt7688 = " \
-    openocd \
     kernel-module-mt7603e \
     linux-firmware-mt7628 \
 "
