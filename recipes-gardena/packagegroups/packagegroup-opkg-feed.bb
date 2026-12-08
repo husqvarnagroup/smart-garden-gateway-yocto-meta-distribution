@@ -33,6 +33,7 @@ RDEPENDS:packagegroup-opkg-feed = "\
     net-tools \
     netcat-openbsd \
     nftables \
+    openocd \
     openssh \
     picocom \
     pstree \
