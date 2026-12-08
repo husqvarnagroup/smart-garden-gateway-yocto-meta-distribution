@@ -18,7 +18,6 @@ IMAGE_INSTALL += " \
     gateway-config-backend \
     gateway-firmware-zephyr \
     ipcforward \
-    lemonbeatd \
     lwm2mserver \
     os-release-dev-nfsboot \
     ssh-authorized-keys-dev \
