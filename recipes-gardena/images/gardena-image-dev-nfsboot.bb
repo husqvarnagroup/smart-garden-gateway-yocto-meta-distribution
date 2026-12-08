@@ -13,7 +13,6 @@ IMAGE_INSTALL:remove = "swupdate swupdate-legacy swupdate-check"
 IMAGE_INSTALL += " \
     accessory-server \
     cloudadapter \
-    coap-transport-proxy \
     gateway-firmware-zephyr \
     ipcforward \
     lwm2mserver \
