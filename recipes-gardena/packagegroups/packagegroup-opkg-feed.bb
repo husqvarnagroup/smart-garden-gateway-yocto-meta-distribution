@@ -62,7 +62,6 @@ RDEPENDS:packagegroup-opkg-feed = "\
     traceroute \
     tshark \
     vim \
-    wakaama \
     wget \
     wifi-certification-util \
     xz \
