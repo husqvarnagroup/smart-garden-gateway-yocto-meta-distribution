@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ezra Buehler <ezra.buehler@husqvarnagroup.com>
+Date: Tue, 1 Dec 2026 22:29:52 +0100
+Subject: [PATCH] progress_ipc: Retry connecting once per second
+
+With reconnect enabled, swupdate-progress would retry every 10 ms while
+SWUpdate is not running. On a single-core ARM926 or MT7688 device, this
+costs a few percent of the CPU all the time, also during boot. Retrying
+once per second is enough, since an update takes far longer than that.
+
+Upstream-Status: Pending
+Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ ipc/progress_ipc.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/ipc/progress_ipc.c b/ipc/progress_ipc.c
+index 189e886a739f..c5b8a2b518af 100644
+--- a/ipc/progress_ipc.c
++++ b/ipc/progress_ipc.c
+@@ -61,7 +61,7 @@ static int _progress_ipc_connect(const char *socketpath, bool reconnect)
+ 			return -1;
+ 		}
+ 
+-		usleep(10000);
++		sleep(1);
+ 	} while (true);
+ 
+ 	fprintf(stdout, "Connected to SWUpdate via %s\n", socketpath);
