@@ -1,6 +1,6 @@
 FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
 
-PR:append = ".3"
+PR:append = ".0"
 
 # Appending rather than using patches to simplify updating the base package
 do_install:append() {
